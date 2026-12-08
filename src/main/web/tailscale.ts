@@ -3,7 +3,9 @@ import { execFile } from "node:child_process";
 export const TAILSCALE_CLI =
   process.platform === "win32"
     ? `${process.env.ProgramFiles || "C:\\Program Files"}\\Tailscale\\tailscale.exe`
-    : "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
+    : process.platform === "linux"
+      ? "/usr/bin/tailscale" // shortcut: apt/rpm install path only, search PATH if a snap or manual install needs it
+      : "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 const EXEC_TIMEOUT_MS = 15_000;
 
 export type TailscaleInfo = {

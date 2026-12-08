@@ -76,6 +76,7 @@ Long conversations no longer run blind. Sizes show on Claude, Codex and Kimi nod
 - [Node.js](https://nodejs.org) 20+ on your `PATH`: the dev and build tools run under Node
 - macOS / Linux / Windows (see [Install on Windows](#install-on-windows))
 - For browser access only: a Mac with the [Tailscale app](https://tailscale.com/download/mac) installed at `/Applications/Tailscale.app` and signed in, plus Tailscale signed in to the same account on the other computer.
+- Browser access also works from a Linux host with Tailscale at `/usr/bin/tailscale`. Your user must be allowed to run `tailscale serve` (run `sudo tailscale set --operator=$USER` once). Where this README says "Mac" for browser access, read it as that computer.
 - Optional providers: the Kimi Code CLI (`kimi`), the [Antigravity CLI](https://antigravity.google/download#antigravity-cli) (`agy`, signed in once by running `agy`; it works on macOS and Windows), the Cursor CLI (`cursor-agent`), or [LM Studio](https://lmstudio.ai) / [Ollama](https://ollama.com) with its local server running (for the Local provider). Each only needs to be installed; a provider that isn't shows as not installed.
 - Optional: the Codex CLI, for the Codex provider (`codex` on your `PATH`, or its path in Settings → **advanced** → **codex** → **binary path**) and for `codex:smoke` (`codex` on your `PATH`, or set `CODEX_BIN`).
 

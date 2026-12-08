@@ -7,6 +7,7 @@ import {
   serveDisableArgs,
   serveEnableArgs,
   serveTarget,
+  TAILSCALE_CLI,
 } from "./tailscale.ts";
 
 const HOST = "my-mac.tail1234.ts.net";
@@ -58,6 +59,10 @@ describe("parseServeStatus", () => {
     expect(parseServeStatus({ ...OURS, AllowFunnel: { [`${HOST}:443`]: false } }, HOST).funnel).toBe(false);
     expect(parseServeStatus({ ...OURS, AllowFunnel: "yes" }, HOST).funnel).toBe(false);
   });
+});
+
+test.skipIf(process.platform !== "linux")("looks for the Linux CLI on Linux", () => {
+  expect(TAILSCALE_CLI).toBe("/usr/bin/tailscale");
 });
 
 describe("createTailscale", () => {
