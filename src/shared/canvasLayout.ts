@@ -105,38 +105,10 @@ export function layoutTopicTree(
   sizeOf: (node: CanvasNode) => Size,
   gap: { x: number; y: number },
 ): Record<NodeId, Position> {
-  const chats = byCreation(chatNodes(nodes));
-  if (chats.length === 0) return {};
-  const byId = new Map(chats.map((n) => [n.id, n]));
-  const parentOf = (n: CanvasNode): NodeId | undefined => {
-    const p = n.data.chat.parentIds[0];
-    return p !== undefined && p !== n.id && byId.has(p) ? p : undefined;
-  };
-  const childrenOf = new Map<NodeId, CanvasNode[]>();
-  for (const n of chats) {
-    const p = parentOf(n);
-    if (p) childrenOf.set(p, [...(childrenOf.get(p) ?? []), n]);
-  }
-  const roots = chats.filter((n) => !parentOf(n));
-  const origin = (roots[0] ?? chats[0]).position;
-
-  // Break cycles by accepting only edges to nodes not already reached in this forest walk.
-  const forestRoots: CanvasNode[] = [];
-  const forestChildren = new Map<NodeId, CanvasNode[]>();
-  const reached = new Set<NodeId>();
-  for (const start of [...roots, ...chats]) {
-    if (reached.has(start.id)) continue;
-    forestRoots.push(start);
-    const stack = [start];
-    while (stack.length > 0) {
-      const n = stack.pop() as CanvasNode;
-      if (reached.has(n.id)) continue;
-      reached.add(n.id);
-      const children = (childrenOf.get(n.id) ?? []).filter((child) => !reached.has(child.id));
-      forestChildren.set(n.id, children);
-      for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
-    }
-  }
+  const forest = chatForest(nodes);
+  if (!forest) return {};
+  const { roots: forestRoots, children: forestChildren } = forest;
+  const origin = forestRoots[0].position;
 
   const columnFrom = (start: CanvasNode): CanvasNode[] => {
     const column: CanvasNode[] = [];
@@ -173,4 +145,214 @@ export function layoutTopicTree(
     nextLeft = left + treeWidth + gap.x;
   }
   return placed;
+}
+
+/**
+ * Chat nodes as a forest, oldest root first. A node whose first parent is missing or itself is a
+ * root; cycles are broken by accepting only edges to nodes not already reached. Null with no chats.
+ */
+function chatForest(nodes: CanvasNode[]): { roots: CanvasNode[]; children: Map<NodeId, CanvasNode[]> } | null {
+  const chats = byCreation(chatNodes(nodes));
+  if (chats.length === 0) return null;
+  const byId = new Map(chats.map((n) => [n.id, n]));
+  const parentOf = (n: CanvasNode): NodeId | undefined => {
+    const p = n.data.chat.parentIds[0];
+    return p !== undefined && p !== n.id && byId.has(p) ? p : undefined;
+  };
+  const childrenOf = new Map<NodeId, CanvasNode[]>();
+  for (const n of chats) {
+    const p = parentOf(n);
+    if (p) childrenOf.set(p, [...(childrenOf.get(p) ?? []), n]);
+  }
+  const roots: CanvasNode[] = [];
+  const children = new Map<NodeId, CanvasNode[]>();
+  const reached = new Set<NodeId>();
+  for (const start of [...chats.filter((n) => !parentOf(n)), ...chats]) {
+    if (reached.has(start.id)) continue;
+    roots.push(start);
+    const stack = [start];
+    while (stack.length > 0) {
+      const n = stack.pop() as CanvasNode;
+      if (reached.has(n.id)) continue;
+      reached.add(n.id);
+      const kids = (childrenOf.get(n.id) ?? []).filter((child) => !reached.has(child.id));
+      children.set(n.id, kids);
+      for (let i = kids.length - 1; i >= 0; i -= 1) stack.push(kids[i]);
+    }
+  }
+  return { roots, children };
+}
+
+const MIND_MAP_FAN = (200 * Math.PI) / 180;
+const MIND_MAP_PAIR_SPLIT = (35 * Math.PI) / 180;
+const MIND_MAP_MAX_SWEEPS = 200;
+
+/**
+ * A mind map: each tree's first node in the middle with its children in a full ring around it. A node
+ * with 3+ children fans them over 200 degrees on the side away from its parent; 1 child continues in
+ * the same direction, 2 split 35 degrees to each side. Branches that end up overlapping are pushed
+ * outward along their own direction until no two cards are closer than `gap`. Trees sit side by side;
+ * the first root keeps its position. Sticky notes get no position.
+ */
+export function layoutMindMap(
+  nodes: CanvasNode[],
+  sizeOf: (node: CanvasNode) => Size,
+  gap: { x: number; y: number },
+): Record<NodeId, Position> {
+  const forest = chatForest(nodes);
+  if (!forest) return {};
+  const placed: Record<NodeId, Position> = {};
+  const first = forest.roots[0];
+  const firstCenterY = first.position.y + sizeOf(first).height / 2;
+  let nextLeft: number | undefined;
+  for (const root of forest.roots) {
+    const tree = subtreeOf(root, forest.children);
+    const centers =
+      mindMapCenters(root, tree, forest.children, sizeOf, gap) ?? topicTreeCenters(tree, sizeOf, gap);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    for (const n of tree) {
+      const c = centers.get(n.id) as Position;
+      minX = Math.min(minX, c.x - sizeOf(n).width / 2);
+      maxX = Math.max(maxX, c.x + sizeOf(n).width / 2);
+    }
+    const rootCenter = centers.get(root.id) as Position;
+    const dx = nextLeft === undefined ? root.position.x + sizeOf(root).width / 2 - rootCenter.x : nextLeft - minX;
+    const dy = firstCenterY - rootCenter.y;
+    for (const n of tree) {
+      const c = centers.get(n.id) as Position;
+      placed[n.id] = { x: c.x + dx - sizeOf(n).width / 2, y: c.y + dy - sizeOf(n).height / 2 };
+    }
+    // +1: exactly a gap apart can round to a hair under it.
+    nextLeft = maxX + dx + gap.x + 1;
+  }
+  return placed;
+}
+
+/** The tree under `root` in pre-order, so every subtree is one contiguous run. */
+function subtreeOf(root: CanvasNode, children: Map<NodeId, CanvasNode[]>): CanvasNode[] {
+  const out: CanvasNode[] = [];
+  const stack = [root];
+  while (stack.length > 0) {
+    const n = stack.pop() as CanvasNode;
+    out.push(n);
+    const kids = children.get(n.id) ?? [];
+    for (let i = kids.length - 1; i >= 0; i -= 1) stack.push(kids[i]);
+  }
+  return out;
+}
+
+/** Card centres for one tree with the root at 0,0, or null if pushing apart didn't settle. */
+function mindMapCenters(
+  root: CanvasNode,
+  tree: CanvasNode[],
+  children: Map<NodeId, CanvasNode[]>,
+  sizeOf: (node: CanvasNode) => Size,
+  gap: { x: number; y: number },
+): Map<NodeId, Position> | null {
+  // Half extents of each card grown by half the gap: two grown cards that don't overlap are a gap apart.
+  const half = new Map(tree.map((n) => [n.id, { w: (sizeOf(n).width + gap.x) / 2, h: (sizeOf(n).height + gap.y) / 2 }]));
+  const leaves = new Map<NodeId, number>();
+  for (let i = tree.length - 1; i >= 0; i -= 1) {
+    const kids = children.get(tree[i].id) ?? [];
+    leaves.set(tree[i].id, kids.length === 0 ? 1 : kids.reduce((sum, k) => sum + (leaves.get(k.id) as number), 0));
+  }
+  const center = new Map<NodeId, Position>([[root.id, { x: 0, y: 0 }]]);
+  const dirOf = new Map<NodeId, number>([[root.id, 0]]);
+  const depth = new Map<NodeId, number>([[root.id, 0]]);
+
+  for (const n of tree) {
+    const kids = children.get(n.id) ?? [];
+    if (kids.length === 0) continue;
+    const isRoot = n.id === root.id;
+    const dir = dirOf.get(n.id) as number;
+    const total = leaves.get(n.id) as number;
+    let angles: number[];
+    if (kids.length === 1) angles = [dir];
+    else if (kids.length === 2 && !isRoot) angles = [dir - MIND_MAP_PAIR_SPLIT, dir + MIND_MAP_PAIR_SPLIT];
+    else {
+      // The root's ring starts at the top and runs clockwise; a fan is centred on the parent's direction.
+      const [lo, span] = isRoot ? [-Math.PI / 2, 2 * Math.PI] : [dir - MIND_MAP_FAN / 2, MIND_MAP_FAN];
+      let acc = 0;
+      angles = kids.map((k) => {
+        const share = leaves.get(k.id) as number;
+        const a = lo + (span * (acc + share / 2)) / total;
+        acc += share;
+        return a;
+      });
+    }
+    // Start far enough out that neighbours in the fan don't touch; pushing apart fixes the rest.
+    let neighbour = 0;
+    if (kids.length > 1) {
+      let step = isRoot && kids.length > 2 ? 2 * Math.PI - (angles[angles.length - 1] - angles[0]) : Infinity;
+      for (let i = 1; i < angles.length; i += 1) step = Math.min(step, angles[i] - angles[i - 1]);
+      const sep = Math.max(...kids.map((k) => {
+        const h = half.get(k.id) as { w: number; h: number };
+        return 2 * Math.min(h.w, h.h);
+      }));
+      neighbour = sep / (2 * Math.sin(Math.min(step, Math.PI) / 2));
+    }
+    const c = center.get(n.id) as Position;
+    const hp = half.get(n.id) as { w: number; h: number };
+    kids.forEach((k, i) => {
+      const ux = Math.cos(angles[i]);
+      const uy = Math.sin(angles[i]);
+      const hk = half.get(k.id) as { w: number; h: number };
+      // Shortest distance along the direction at which parent and child are a gap apart on one axis.
+      const along = Math.min(
+        Math.abs(ux) > 1e-9 ? (hp.w + hk.w) / Math.abs(ux) : Infinity,
+        Math.abs(uy) > 1e-9 ? (hp.h + hk.h) / Math.abs(uy) : Infinity,
+      );
+      const d = Math.max(along, neighbour) + 1;
+      center.set(k.id, { x: c.x + d * ux, y: c.y + d * uy });
+      dirOf.set(k.id, angles[i]);
+      depth.set(k.id, (depth.get(n.id) as number) + 1);
+    });
+  }
+
+  const index = new Map(tree.map((n, i) => [n.id, i]));
+  const size = new Map<NodeId, number>();
+  for (let i = tree.length - 1; i >= 0; i -= 1) {
+    const kids = children.get(tree[i].id) ?? [];
+    size.set(tree[i].id, 1 + kids.reduce((sum, k) => sum + (size.get(k.id) as number), 0));
+  }
+  for (let sweep = 0; sweep < MIND_MAP_MAX_SWEEPS; sweep += 1) {
+    let moved = false;
+    for (let i = 0; i < tree.length; i += 1) {
+      for (let j = i + 1; j < tree.length; j += 1) {
+        const a = tree[i];
+        const b = tree[j];
+        const ca = center.get(a.id) as Position;
+        const cb = center.get(b.id) as Position;
+        const ha = half.get(a.id) as { w: number; h: number };
+        const hb = half.get(b.id) as { w: number; h: number };
+        const ox = ha.w + hb.w - Math.abs(cb.x - ca.x);
+        const oy = ha.h + hb.h - Math.abs(cb.y - ca.y);
+        if (ox <= 0 || oy <= 0) continue;
+        // The deeper branch moves; on a tie the later one in the tree. The root never moves.
+        const mover = (depth.get(a.id) as number) > (depth.get(b.id) as number) ? a : b;
+        const stepOut = Math.min(ox, oy) + 1;
+        const ux = Math.cos(dirOf.get(mover.id) as number);
+        const uy = Math.sin(dirOf.get(mover.id) as number);
+        const from = index.get(mover.id) as number;
+        for (let k = from; k < from + (size.get(mover.id) as number); k += 1) {
+          const p = center.get(tree[k].id) as Position;
+          center.set(tree[k].id, { x: p.x + stepOut * ux, y: p.y + stepOut * uy });
+        }
+        moved = true;
+      }
+    }
+    if (!moved) return center;
+  }
+  return null;
+}
+
+/** Fallback when a mind map won't settle: the topic tree layout, which never overlaps, as centres. */
+function topicTreeCenters(
+  tree: CanvasNode[],
+  sizeOf: (node: CanvasNode) => Size,
+  gap: { x: number; y: number },
+): Map<NodeId, Position> {
+  const positions = layoutTopicTree(tree, sizeOf, gap);
+  return new Map(tree.map((n) => [n.id, { x: positions[n.id].x + sizeOf(n).width / 2, y: positions[n.id].y + sizeOf(n).height / 2 }]));
 }
