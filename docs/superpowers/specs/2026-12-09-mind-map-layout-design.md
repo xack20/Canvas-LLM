@@ -82,3 +82,13 @@ The user picked approach 1.
 
 Exact fan angles, the push step size and the round cap, the menu icon, and the name of the
 fitView condition. Tune by eye on the user's real canvas (`cAGRmTTYet`, 10 nodes).
+
+## Changes after trying it on the real canvas (2026-12-09)
+
+- Fans stay inside the slice their parent gave them; a chain gets a full fan back.
+- After pushing apart, branches are pulled back toward their parents in short slides (the first
+  version left edges up to 12,900 px long).
+- Organize and Undo organize re-attach every edge on the sides that face each other, as a drag does
+  (children above or left of a parent got lines looping through other cards).
+- A list of leaves squeezed into a slice under 90 degrees becomes a column on the parent's outer side
+  (fans of real 1100 px cards in narrow slices stacked cards behind each other, with lines through them).

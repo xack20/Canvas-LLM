@@ -192,9 +192,11 @@ const MIND_MAP_PAIR_BUDGET = 5e7;
 /**
  * A mind map: each tree's first node in the middle with its children in a full ring around it. A node
  * with 3+ children fans them over up to 200 degrees on the side away from its parent (2 children: up to
- * 140), never wider than the slice its parent gave it; 1 child continues in the same direction. Branches
- * that end up overlapping are pushed outward along their own direction until no two cards are closer
- * than `gap`. Trees sit side by side; the first root keeps its position. Sticky notes get no position.
+ * 140), never wider than the slice its parent gave it; 1 child continues in the same direction. A list
+ * of leaves whose slice is under 90 degrees stands as a column on its parent's outer side instead.
+ * Branches that end up overlapping are pushed outward along their own direction until no two cards are
+ * closer than `gap`, then pulled back in as far as they fit. Trees sit side by side; the first root
+ * keeps its position. Sticky notes get no position.
  */
 export function layoutMindMap(
   nodes: CanvasNode[],
