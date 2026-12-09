@@ -185,7 +185,8 @@ function chatForest(nodes: CanvasNode[]): { roots: CanvasNode[]; children: Map<N
 
 const MIND_MAP_FAN = (200 * Math.PI) / 180;
 const MIND_MAP_PAIR = (140 * Math.PI) / 180;
-const MIND_MAP_MAX_SWEEPS = 200;
+// Pair checks allowed while pushing apart (under a second at 300 nodes); bushy trees need hundreds of rounds.
+const MIND_MAP_PAIR_BUDGET = 5e7;
 
 /**
  * A mind map: each tree's first node in the middle with its children in a full ring around it. A node
@@ -324,7 +325,8 @@ function mindMapCenters(
     const kids = children.get(tree[i].id) ?? [];
     size.set(tree[i].id, 1 + kids.reduce((sum, k) => sum + (size.get(k.id) as number), 0));
   }
-  for (let sweep = 0; sweep < MIND_MAP_MAX_SWEEPS; sweep += 1) {
+  const pairs = Math.max(1, (tree.length * (tree.length - 1)) / 2);
+  for (let checked = 0; checked <= MIND_MAP_PAIR_BUDGET; checked += pairs) {
     let moved = false;
     for (let i = 0; i < tree.length; i += 1) {
       for (let j = i + 1; j < tree.length; j += 1) {

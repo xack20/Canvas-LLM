@@ -273,6 +273,19 @@ describe("layoutMindMap", () => {
     }
   });
 
+  test("a bushy 22-node tree that needs many push rounds still comes out as a mind map", () => {
+    // Found in review: it needed about 300 rounds and fell back to the topic tree layout.
+    const parents = [-1, 0, 1, 2, 2, 2, 2, 5, 7, 2, 4, 2, 3, 5, 12, 5, 14, 2, 6, 18, 2, 9];
+    const dims = [[537, 784], [537, 1262], [452, 1952], [880, 840], [524, 1528], [1037, 1563], [861, 1513], [616, 1318],
+      [599, 1918], [467, 773], [777, 903], [560, 1302], [985, 1445], [1096, 147], [628, 349], [1082, 809], [925, 96],
+      [762, 752], [555, 1398], [454, 1762], [1077, 341], [766, 1874]];
+    const nodes = parents.map((p, i) => node(`n${i}`, p < 0 ? [] : [`n${p}`], i + 1));
+    const sizes = Object.fromEntries(dims.map(([width, height], i) => [`n${i}`, { width, height }]));
+    const { c } = mind(nodes, sizes);
+    // A root with one child continues to the right; the topic tree would stack it straight below.
+    expect(c("n1").x).toBeGreaterThan(c("n0").x + 500);
+  });
+
   test("cycles, missing parents and several roots: every chat placed once, sticky notes not placed", () => {
     const nodes = [
       node("a", ["b"], 1),
