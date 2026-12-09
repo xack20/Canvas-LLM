@@ -263,6 +263,9 @@ function mindMapCenters(
   // The angle a branch may spread over. Fans stay inside it, so branches don't grow into each other.
   const wedge = new Map<NodeId, number>([[root.id, 2 * Math.PI]]);
   const depth = new Map<NodeId, number>([[root.id, 0]]);
+  const parentOf = new Map<NodeId, NodeId>();
+  // How close each child may come to its parent along its direction before the two cards touch.
+  const reach = new Map<NodeId, number>();
 
   for (const n of tree) {
     const kids = children.get(n.id) ?? [];
@@ -316,6 +319,8 @@ function mindMapCenters(
       center.set(k.id, { x: c.x + d * ux, y: c.y + d * uy });
       dirOf.set(k.id, angles[i]);
       depth.set(k.id, (depth.get(n.id) as number) + 1);
+      parentOf.set(k.id, n.id);
+      reach.set(k.id, along + 1);
     });
   }
 
@@ -352,9 +357,70 @@ function mindMapCenters(
         moved = true;
       }
     }
-    if (!moved) return center;
+    if (!moved) {
+      pullIn(tree, center, half, dirOf, parentOf, reach, size);
+      return center;
+    }
   }
   return null;
+}
+
+/**
+ * Fan spacing and pushing apart leave branches further out than they need to be. Pull each branch
+ * (parents first, twice) back toward its parent along its own direction, as far as it goes without
+ * coming within the gap of any card outside it. A child always stays a gap away from its parent.
+ */
+function pullIn(
+  tree: CanvasNode[],
+  center: Map<NodeId, Position>,
+  half: Map<NodeId, { w: number; h: number }>,
+  dirOf: Map<NodeId, number>,
+  parentOf: Map<NodeId, NodeId>,
+  reach: Map<NodeId, number>,
+  size: Map<NodeId, number>,
+): void {
+  // Whether the cards tree[from..to) shifted by dx,dy stay clear of every other card.
+  const clear = (from: number, to: number, dx: number, dy: number): boolean => {
+    for (let k = from; k < to; k += 1) {
+      const ck = center.get(tree[k].id) as Position;
+      const hk = half.get(tree[k].id) as { w: number; h: number };
+      for (let m = 0; m < tree.length; m += 1) {
+        if (m >= from && m < to) continue;
+        const cm = center.get(tree[m].id) as Position;
+        const hm = half.get(tree[m].id) as { w: number; h: number };
+        if (Math.abs(ck.x + dx - cm.x) < hk.w + hm.w && Math.abs(ck.y + dy - cm.y) < hk.h + hm.h) return false;
+      }
+    }
+    return true;
+  };
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (let i = 1; i < tree.length; i += 1) {
+      const id = tree[i].id;
+      const c = center.get(id) as Position;
+      const p = center.get(parentOf.get(id) as NodeId) as Position;
+      const slack = Math.hypot(c.x - p.x, c.y - p.y) - (reach.get(id) as number);
+      if (slack < 1) continue;
+      const ux = Math.cos(dirOf.get(id) as number);
+      const uy = Math.sin(dirOf.get(id) as number);
+      const to = i + (size.get(id) as number);
+      let lo = 0;
+      let hi = slack;
+      if (clear(i, to, -hi * ux, -hi * uy)) lo = hi;
+      else {
+        // lo always fits; the search only ever keeps a distance that was checked to fit.
+        for (let step = 0; step < 20 && hi - lo > 1; step += 1) {
+          const mid = (lo + hi) / 2;
+          if (clear(i, to, -mid * ux, -mid * uy)) lo = mid;
+          else hi = mid;
+        }
+      }
+      if (lo === 0) continue;
+      for (let k = i; k < to; k += 1) {
+        const q = center.get(tree[k].id) as Position;
+        center.set(tree[k].id, { x: q.x - lo * ux, y: q.y - lo * uy });
+      }
+    }
+  }
 }
 
 /** Fallback when a mind map won't settle: the topic tree layout, which never overlaps, as centres. */

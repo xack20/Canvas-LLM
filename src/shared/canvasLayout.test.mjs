@@ -286,6 +286,34 @@ describe("layoutMindMap", () => {
     expect(c("n1").x).toBeGreaterThan(c("n0").x + 500);
   });
 
+  test("a hub with 9 branches of pages keeps every child close to its parent", () => {
+    // The user's real canvas shape: a chat of 9, then a hub with 9 branches of 4-6 pages each.
+    const nodes = [];
+    const parentOf = {};
+    const add = (id, parent) => {
+      nodes.push(node(id, parent ? [parent] : [], nodes.length + 1));
+      parentOf[id] = parent;
+    };
+    add("c0");
+    for (let k = 1; k < 9; k += 1) add(`c${k}`, `c${k - 1}`);
+    add("side", "c1");
+    add("hub", "c8");
+    [5, 4, 4, 5, 6, 5, 5, 6, 6].forEach((pages, b) => {
+      add(`b${b}`, "hub");
+      for (let j = 0; j < pages; j += 1) add(`b${b}p${j}`, `b${b}`);
+    });
+    const tall = ["b0p0", "b0p1", "c3", "c5", "c6"];
+    const sizes = Object.fromEntries(nodes.map((n) => [n.id, {
+      width: 1100,
+      height: tall.includes(n.id) ? 1800 : n.id.includes("p") ? 204 : 400,
+    }]));
+    const { c } = mind(nodes, sizes);
+    const edges = nodes.filter((n) => parentOf[n.id]).map((n) => dist(c(n.id), c(parentOf[n.id]))).sort((a, b) => a - b);
+    // Before pulling branches back in: median 5000, longest 11400. A card plus the gap is 1200 wide.
+    expect(edges[edges.length >> 1]).toBeLessThan(2500);
+    expect(edges[edges.length - 1]).toBeLessThan(7000);
+  });
+
   test("cycles, missing parents and several roots: every chat placed once, sticky notes not placed", () => {
     const nodes = [
       node("a", ["b"], 1),
