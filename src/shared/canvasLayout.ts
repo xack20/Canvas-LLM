@@ -184,15 +184,15 @@ function chatForest(nodes: CanvasNode[]): { roots: CanvasNode[]; children: Map<N
 }
 
 const MIND_MAP_FAN = (200 * Math.PI) / 180;
-const MIND_MAP_PAIR_SPLIT = (35 * Math.PI) / 180;
+const MIND_MAP_PAIR = (140 * Math.PI) / 180;
 const MIND_MAP_MAX_SWEEPS = 200;
 
 /**
  * A mind map: each tree's first node in the middle with its children in a full ring around it. A node
- * with 3+ children fans them over 200 degrees on the side away from its parent; 1 child continues in
- * the same direction, 2 split 35 degrees to each side. Branches that end up overlapping are pushed
- * outward along their own direction until no two cards are closer than `gap`. Trees sit side by side;
- * the first root keeps its position. Sticky notes get no position.
+ * with 3+ children fans them over up to 200 degrees on the side away from its parent (2 children: up to
+ * 140), never wider than the slice its parent gave it; 1 child continues in the same direction. Branches
+ * that end up overlapping are pushed outward along their own direction until no two cards are closer
+ * than `gap`. Trees sit side by side; the first root keeps its position. Sticky notes get no position.
  */
 export function layoutMindMap(
   nodes: CanvasNode[],
@@ -259,6 +259,8 @@ function mindMapCenters(
   }
   const center = new Map<NodeId, Position>([[root.id, { x: 0, y: 0 }]]);
   const dirOf = new Map<NodeId, number>([[root.id, 0]]);
+  // The angle a branch may spread over. Fans stay inside it, so branches don't grow into each other.
+  const wedge = new Map<NodeId, number>([[root.id, 2 * Math.PI]]);
   const depth = new Map<NodeId, number>([[root.id, 0]]);
 
   for (const n of tree) {
@@ -267,17 +269,22 @@ function mindMapCenters(
     const isRoot = n.id === root.id;
     const dir = dirOf.get(n.id) as number;
     const total = leaves.get(n.id) as number;
+    const room = wedge.get(n.id) as number;
     let angles: number[];
-    if (kids.length === 1) angles = [dir];
-    else if (kids.length === 2 && !isRoot) angles = [dir - MIND_MAP_PAIR_SPLIT, dir + MIND_MAP_PAIR_SPLIT];
-    else {
+    if (kids.length === 1) {
+      angles = [dir];
+      // A chain leaves its siblings behind, so a list at its end may use a full fan again.
+      wedge.set(kids[0].id, Math.max(room, MIND_MAP_FAN));
+    } else {
       // The root's ring starts at the top and runs clockwise; a fan is centred on the parent's direction.
-      const [lo, span] = isRoot ? [-Math.PI / 2, 2 * Math.PI] : [dir - MIND_MAP_FAN / 2, MIND_MAP_FAN];
+      const span = isRoot ? 2 * Math.PI : Math.min(kids.length === 2 ? MIND_MAP_PAIR : MIND_MAP_FAN, room);
+      const lo = isRoot ? -Math.PI / 2 : dir - span / 2;
       let acc = 0;
       angles = kids.map((k) => {
         const share = leaves.get(k.id) as number;
         const a = lo + (span * (acc + share / 2)) / total;
         acc += share;
+        wedge.set(k.id, (span * share) / total);
         return a;
       });
     }
@@ -286,10 +293,11 @@ function mindMapCenters(
     if (kids.length > 1) {
       let step = isRoot && kids.length > 2 ? 2 * Math.PI - (angles[angles.length - 1] - angles[0]) : Infinity;
       for (let i = 1; i < angles.length; i += 1) step = Math.min(step, angles[i] - angles[i - 1]);
-      const sep = Math.max(...kids.map((k) => {
+      // The average card, not the largest: one tall card would push the whole fan far out.
+      const sep = kids.reduce((sum, k) => {
         const h = half.get(k.id) as { w: number; h: number };
-        return 2 * Math.min(h.w, h.h);
-      }));
+        return sum + 2 * Math.min(h.w, h.h);
+      }, 0) / kids.length;
       neighbour = sep / (2 * Math.sin(Math.min(step, Math.PI) / 2));
     }
     const c = center.get(n.id) as Position;
