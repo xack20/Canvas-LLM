@@ -42,7 +42,7 @@ import {
 } from "@shared/canvasName";
 import type { Attachment, CanvasLockResult } from "@shared/ipc";
 import { isCanvasLockedError } from "@shared/canvasLock";
-import { getEdgeHandles } from "@/lib/edgeHandles";
+import { getEdgeHandles, reattachEdges } from "@/lib/edgeHandles";
 import type { CanvasLockState, LockHolderKind } from "@/lib/lockText";
 import {
   FALLBACK_NODE_HEIGHT,
@@ -688,7 +688,14 @@ export function createCanvasStoreApi(): CanvasStoreApi {
             plan,
             undo: snapshotFor(current, cur.organized),
           };
-          return { nodes, organized };
+          // Children can now sit above or left of their parent: attach each edge on the facing sides.
+          const edges = reattachEdges(cur.edges, (id) => {
+            const n = nodes[id];
+            const size = sizes.get(id);
+            if (!n || !size) return n?.position;
+            return { x: n.position.x + size.width / 2, y: n.position.y + size.height / 2 };
+          });
+          return { nodes, organized, edges };
         });
         get().markDirty({ keepOrder: true });
         await get().save();
@@ -723,10 +730,10 @@ export function createCanvasStoreApi(): CanvasStoreApi {
       undoOrganize: () => {
         const { organized } = get();
         if (!organized) return;
-        set((s) => ({
-          nodes: Object.fromEntries(restoreFromUndo(Object.values(s.nodes), organized).map((n) => [n.id, n])),
-          organized: undefined,
-        }));
+        set((s) => {
+          const nodes = Object.fromEntries(restoreFromUndo(Object.values(s.nodes), organized).map((n) => [n.id, n]));
+          return { nodes, edges: reattachEdges(s.edges, (id) => nodes[id]?.position), organized: undefined };
+        });
         get().markDirty({ keepOrder: true });
         void get()
           .save()

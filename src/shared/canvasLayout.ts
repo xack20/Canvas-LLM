@@ -403,16 +403,27 @@ function pullIn(
       const ux = Math.cos(dirOf.get(id) as number);
       const uy = Math.sin(dirOf.get(id) as number);
       const to = i + (size.get(id) as number);
+      // Slide in steps no longer than the smallest card in the branch, so it can't jump over a card
+      // to a free spot behind it; then narrow down the last step.
+      let stepLen = Infinity;
+      for (let k = i; k < to; k += 1) {
+        const hk = half.get(tree[k].id) as { w: number; h: number };
+        stepLen = Math.min(stepLen, hk.w, hk.h);
+      }
       let lo = 0;
-      let hi = slack;
-      if (clear(i, to, -hi * ux, -hi * uy)) lo = hi;
-      else {
-        // lo always fits; the search only ever keeps a distance that was checked to fit.
-        for (let step = 0; step < 20 && hi - lo > 1; step += 1) {
-          const mid = (lo + hi) / 2;
-          if (clear(i, to, -mid * ux, -mid * uy)) lo = mid;
-          else hi = mid;
+      let hi = 0;
+      while (lo < slack) {
+        const next = Math.min(slack, lo + stepLen);
+        if (!clear(i, to, -next * ux, -next * uy)) {
+          hi = next;
+          break;
         }
+        lo = next;
+      }
+      for (let step = 0; hi > 0 && step < 12 && hi - lo > 1; step += 1) {
+        const mid = (lo + hi) / 2;
+        if (clear(i, to, -mid * ux, -mid * uy)) lo = mid;
+        else hi = mid;
       }
       if (lo === 0) continue;
       for (let k = i; k < to; k += 1) {
