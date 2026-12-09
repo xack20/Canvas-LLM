@@ -151,7 +151,7 @@ export function parseOrganized(raw: unknown): CanvasOrganized | undefined {
   }
   return {
     fingerprint: raw.fingerprint,
-    ...(raw.mode === "conversation-lanes" || raw.mode === "topic-tree" ? { mode: raw.mode } : {}),
+    ...(raw.mode === "conversation-lanes" || raw.mode === "topic-tree" || raw.mode === "mind-map" ? { mode: raw.mode } : {}),
     plan,
     undo,
   };

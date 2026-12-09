@@ -60,7 +60,7 @@ import {
   snapshotFor,
   type AliasPlan,
 } from "@shared/canvasOrganize";
-import { layoutCanvas, layoutTopicTree } from "@shared/canvasLayout";
+import { layoutCanvas, layoutMindMap, layoutTopicTree } from "@shared/canvasLayout";
 import { nodeTitleInput, promptTitle, shownTitle, titleShows } from "@shared/nodeTitle";
 import { keyboardBranchPosition } from "@/lib/childPlacement";
 import { useRecentsStore } from "@/hooks/useRecentsStore";
@@ -668,9 +668,12 @@ export function createCanvasStoreApi(): CanvasStoreApi {
             sizes.set(n.id, size);
             return size;
           };
+          const gap = { x: ORGANIZE_GAP_X, y: ORGANIZE_GAP_Y };
           const placed = mode === "topic-tree"
-            ? layoutTopicTree(current, sizeOf, { x: ORGANIZE_GAP_X, y: ORGANIZE_GAP_Y })
-            : layoutCanvas(current, plan, sizeOf, { x: ORGANIZE_GAP_X, y: ORGANIZE_GAP_Y });
+            ? layoutTopicTree(current, sizeOf, gap)
+            : mode === "mind-map"
+              ? layoutMindMap(current, sizeOf, gap)
+              : layoutCanvas(current, plan, sizeOf, gap);
           const nodes = Object.fromEntries(
             current.map((n) => {
               const position = placed[n.id];

@@ -320,7 +320,7 @@ export type ProviderConfig = {
   serviceTier?: CodexServiceTier;
 };
 
-export type OrganizeMode = "conversation-lanes" | "topic-tree";
+export type OrganizeMode = "conversation-lanes" | "topic-tree" | "mind-map";
 
 /** How a branch sits after Organize: on the main line, a deep dive to the right, or off-topic to the left. */
 export type OrganizeKind = "main" | "deep-dive" | "off-topic";
