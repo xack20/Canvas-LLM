@@ -312,6 +312,11 @@ describe("layoutMindMap", () => {
     // Before pulling branches back in: median 5000, longest 11400. A card plus the gap is 1200 wide.
     expect(edges[edges.length >> 1]).toBeLessThan(2500);
     expect(edges[edges.length - 1]).toBeLessThan(7000);
+    // Each branch's pages are too many for its slice of the hub, so they stand in one straight column.
+    for (let b = 0; b < 9; b += 1) {
+      const xs = nodes.filter((n) => n.id.startsWith(`b${b}p`)).map((n) => Math.round(c(n.id).x));
+      expect(new Set(xs).size).toBe(1);
+    }
   });
 
   test("cycles, missing parents and several roots: every chat placed once, sticky notes not placed", () => {

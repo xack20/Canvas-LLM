@@ -185,6 +185,7 @@ function chatForest(nodes: CanvasNode[]): { roots: CanvasNode[]; children: Map<N
 
 const MIND_MAP_FAN = (200 * Math.PI) / 180;
 const MIND_MAP_PAIR = (140 * Math.PI) / 180;
+const MIND_MAP_COLUMN_BELOW = (90 * Math.PI) / 180;
 // Pair checks allowed while pushing apart (under a second at 300 nodes); bushy trees need hundreds of rounds.
 const MIND_MAP_PAIR_BUDGET = 5e7;
 
@@ -266,6 +267,8 @@ function mindMapCenters(
   const parentOf = new Map<NodeId, NodeId>();
   // How close each child may come to its parent along its direction before the two cards touch.
   const reach = new Map<NodeId, number>();
+  // Cards in a column move with their parent, never alone, so the column stays straight.
+  const columnKid = new Set<NodeId>();
 
   for (const n of tree) {
     const kids = children.get(n.id) ?? [];
@@ -274,6 +277,28 @@ function mindMapCenters(
     const dir = dirOf.get(n.id) as number;
     const total = leaves.get(n.id) as number;
     const room = wedge.get(n.id) as number;
+    const c0 = center.get(n.id) as Position;
+    const hp0 = half.get(n.id) as { w: number; h: number };
+    // A list of leaves squeezed into a narrow slice: stack it as a column on the outer side instead of
+    // a fan, so the cards sit side by side and no line runs behind another card.
+    if (!isRoot && kids.length >= 2 && room < MIND_MAP_COLUMN_BELOW && kids.every((k) => (children.get(k.id) ?? []).length === 0)) {
+      const side = Math.cos(dir) >= 0 ? 1 : -1;
+      const height = kids.reduce((sum, k) => sum + 2 * (half.get(k.id) as { w: number; h: number }).h + 1, 0);
+      // A column on a branch that points up or down grows away from the parent, not back across it.
+      const sin = Math.sin(dir);
+      let y = sin < -0.7 ? c0.y + hp0.h - height : sin > 0.7 ? c0.y - hp0.h : c0.y - height / 2;
+      for (const k of kids) {
+        const hk = half.get(k.id) as { w: number; h: number };
+        center.set(k.id, { x: c0.x + side * (hp0.w + hk.w + 1), y: y + hk.h });
+        y += 2 * hk.h + 1; // +1: exactly a gap apart can round to a hair under it
+        dirOf.set(k.id, side > 0 ? 0 : Math.PI);
+        depth.set(k.id, (depth.get(n.id) as number) + 1);
+        parentOf.set(k.id, n.id);
+        reach.set(k.id, Infinity);
+        columnKid.add(k.id);
+      }
+      continue;
+    }
     let angles: number[];
     if (kids.length === 1) {
       angles = [dir];
@@ -325,6 +350,7 @@ function mindMapCenters(
   }
 
   const index = new Map(tree.map((n, i) => [n.id, i]));
+  const byIdIn = new Map(tree.map((n) => [n.id, n]));
   const size = new Map<NodeId, number>();
   for (let i = tree.length - 1; i >= 0; i -= 1) {
     const kids = children.get(tree[i].id) ?? [];
@@ -345,7 +371,9 @@ function mindMapCenters(
         const oy = ha.h + hb.h - Math.abs(cb.y - ca.y);
         if (ox <= 0 || oy <= 0) continue;
         // The deeper branch moves; on a tie the later one in the tree. The root never moves.
-        const mover = (depth.get(a.id) as number) > (depth.get(b.id) as number) ? a : b;
+        const ua = columnKid.has(a.id) ? (byIdIn.get(parentOf.get(a.id) as NodeId) as CanvasNode) : a;
+        const ub = columnKid.has(b.id) ? (byIdIn.get(parentOf.get(b.id) as NodeId) as CanvasNode) : b;
+        const mover = (depth.get(ua.id) as number) > (depth.get(ub.id) as number) ? ua : ub;
         const stepOut = Math.min(ox, oy) + 1;
         const ux = Math.cos(dirOf.get(mover.id) as number);
         const uy = Math.sin(dirOf.get(mover.id) as number);
