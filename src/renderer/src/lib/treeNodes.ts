@@ -1,7 +1,7 @@
 import type { CanvasNode, NodeId } from "@shared/types";
 
-/** Unwritten pages below `rootId`, following each node's primary parent. Nearest first. */
-export function plannedDescendants(nodes: Record<NodeId, CanvasNode>, rootId: NodeId): NodeId[] {
+/** Pages below `rootId` still to write: unwritten or failed. Follows each node's primary parent; nearest first. */
+export function pagesToWrite(nodes: Record<NodeId, CanvasNode>, rootId: NodeId): NodeId[] {
   const kids = new Map<NodeId, NodeId[]>();
   for (const n of Object.values(nodes)) {
     const parent = n.data.chat.parentIds[0];
@@ -11,7 +11,7 @@ export function plannedDescendants(nodes: Record<NodeId, CanvasNode>, rootId: No
   const queue = [...(kids.get(rootId) ?? [])];
   while (queue.length > 0) {
     const id = queue.shift() as NodeId;
-    if (nodes[id]?.data.planned) out.push(id);
+    if (nodes[id]?.data.planned || pageFailed(nodes[id])) out.push(id);
     queue.push(...(kids.get(id) ?? []));
   }
   return out;
@@ -23,4 +23,11 @@ export function pageSettled(node: CanvasNode | undefined): boolean {
   if (node.data.planned) return false;
   const reply = [...node.data.chat.messages].reverse().find((m) => m.role === "assistant");
   return reply !== undefined && reply.status !== "streaming";
+}
+
+/** A tree page whose last run ended in an error, such as a usage limit. Write all sends it again. */
+export function pageFailed(node: CanvasNode | undefined): boolean {
+  if (!node?.data.treePage) return false;
+  const last = node.data.chat.messages[node.data.chat.messages.length - 1];
+  return last?.role === "assistant" && Boolean(last.error) && last.status !== "streaming";
 }

@@ -34,7 +34,7 @@ export function registerPageWriter(nodeId: NodeId, write: () => void): () => voi
   };
 }
 
-/** Sends the page's question; false when the node isn't on screen (or isn't a placeholder). */
+/** Sends the page's question; false when the node isn't on screen (or isn't a placeholder or a failed page). */
 export function writePage(nodeId: NodeId): boolean {
   const write = pageWriters.get(nodeId);
   if (!write) return false;

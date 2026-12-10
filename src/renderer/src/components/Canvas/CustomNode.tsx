@@ -24,6 +24,7 @@ import { OnboardingTitle } from "./OnboardingTitle";
 import { useNodeChat } from "@/hooks/useNodeChat";
 import { useCompareSubmit } from "@/hooks/useCompareSubmit";
 import { registerPageWriter, useTreeStore } from "@/hooks/useTreeStore";
+import { pageFailed } from "@/lib/treeNodes";
 import type { CanvasNode, ImageBlock } from "@shared/types";
 import type { Attachment } from "@shared/ipc";
 import { NodeResponse } from "./NodeResponse";
@@ -120,6 +121,14 @@ function CustomNodeImpl(props: NodeProps) {
     submit,
     stop,
   });
+
+  // Write all sends a tree page that failed (a usage limit, say) again, the way Regenerate does.
+  const failed = useCanvasStore((s) => pageFailed(s.nodes[id]));
+  const { commit } = promptEdit;
+  useEffect(() => {
+    if (!failed) return;
+    return registerPageWriter(id, () => commit(userText, userAttachments));
+  }, [id, failed, commit, userText, userAttachments]);
 
   const promptInputMounted = !hasSubmitted || promptEdit.isEditing;
 
