@@ -452,7 +452,8 @@ function CustomNodeImpl(props: NodeProps) {
           />
         )}
 
-        {assistantText && (
+        {/* A failed reply has no text but still needs Regenerate. */}
+        {(assistantText || lastAssistant?.error) && (
           <div
             className={clsx(
               "absolute bottom-2 right-2 nodrag flex items-center gap-1 transition-opacity duration-150",
@@ -466,7 +467,7 @@ function CustomNodeImpl(props: NodeProps) {
                 confirming={regenerateConfirm.isConfirming}
               />
             )}
-            <NodeCopyButton text={assistantText} />
+            {assistantText && <NodeCopyButton text={assistantText} />}
           </div>
         )}
 
