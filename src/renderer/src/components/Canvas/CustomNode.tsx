@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type NodeProps } from "@xyflow/react";
 import { AnimatePresence, motion } from "framer-motion";
 import { GitMerge, PanelRightOpen, Plus } from "lucide-react";
@@ -40,7 +40,8 @@ import { NodeSourceHandles, NodeTargetHandles } from "./NodeHandles";
 import { ResizeHandle } from "./ResizeHandle";
 import { useAskUserStore } from "@/hooks/useAskUserStore";
 import { useSelection } from "@/hooks/useSelection";
-import { NODE_WIDTH } from "@/lib/canvasConstants";
+import { NODE_FIT_MAX_WIDTH, NODE_WIDTH } from "@/lib/canvasConstants";
+import { fitSquareWidth } from "@/lib/squareFit";
 import { useBranchFromNode } from "@/hooks/useBranchFromNode";
 import { useDeleteConfirm } from "@/hooks/useDeleteConfirm";
 import { useNodeFileDrop } from "@/hooks/useNodeFileDrop";
@@ -181,6 +182,33 @@ function CustomNodeImpl(props: NodeProps) {
   const mergedConversationCount = nodeData.chat.parentIds.length;
   const nodeWidth = nodeData.width ?? NODE_WIDTH;
 
+  // A finished answer too long for the default width widens the node until it is no taller than
+  // wide and nothing in it scrolls sideways. Short answers keep the default width and their height.
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const fitKey = lastAssistant
+    ? `${lastAssistant.id}:${lastAssistant.status}:${lastAssistant.blocks.length}:${assistantText.length}`
+    : "";
+  const fittedKey = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const card = cardRef.current;
+    if (streaming || !fitKey || !root || !card || fittedKey.current === fitKey) return;
+    const firstLook = fittedKey.current === null;
+    fittedKey.current = fitKey;
+    // On load, a width already saved (set by hand or by an earlier fit) stays.
+    if (firstLook && nodeData.width !== undefined) return;
+    const sideScrollers = [...card.querySelectorAll<HTMLElement>("*")].filter((el) =>
+      ["auto", "scroll"].includes(getComputedStyle(el).overflowX),
+    );
+    const fits = (width: number): boolean => {
+      root.style.width = `${width}px`;
+      return card.offsetHeight <= width && sideScrollers.every((el) => el.scrollWidth <= el.clientWidth + 1);
+    };
+    const width = fitSquareWidth(fits, NODE_WIDTH, NODE_FIT_MAX_WIDTH);
+    root.style.width = `${nodeWidth}px`;
+    if (Math.abs(width - nodeWidth) > 8) patchNode(id, { width });
+  }, [fitKey, streaming, nodeData.width, nodeWidth, id, patchNode]);
+
   return (
     <motion.div
       ref={rootRef}
@@ -210,6 +238,7 @@ function CustomNodeImpl(props: NodeProps) {
       />
 
       <div
+        ref={cardRef}
         className={clsx(
           "relative border rounded-[10px] transition-colors duration-300 px-5 pb-4 pt-12 shadow-sm bg-card",
           nodeData.chat.addedContext && "rounded-t-none border-t-0",
