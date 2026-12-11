@@ -7,6 +7,7 @@ import {
   ListTree,
   Loader2,
   MoreHorizontal,
+  Network,
   Pencil,
   Trash2,
   Undo2,
@@ -331,6 +332,18 @@ export const CanvasItem = ({
                   >
                     <ListTree className="h-4 w-4" />
                     Topic tree
+                  </button>
+                  <button
+                    className="w-full cursor-pointer px-3 py-2 text-sm text-left transition-colors flex items-center gap-2 text-foreground hover:bg-muted"
+                    title="Place each node's children all around it, without changing titles"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowMenu(false);
+                      onOrganize("mind-map");
+                    }}
+                  >
+                    <Network className="h-4 w-4" />
+                    Mind map
                   </button>
                   <button
                     className="w-full cursor-pointer px-3 py-2 text-sm text-left transition-colors flex items-center gap-2 text-foreground hover:bg-muted"

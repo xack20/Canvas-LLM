@@ -147,6 +147,7 @@ describe("parseOrganized", () => {
     const good = { fingerprint: "f", plan: { a: { title: "A", next: "b", kind: "main" } }, undo: { a: { x: 1, y: 2, title: "Old" } } };
     expect(parseOrganized(good)).toEqual(good);
     expect(parseOrganized({ ...good, mode: "topic-tree" })).toEqual({ ...good, mode: "topic-tree" });
+    expect(parseOrganized({ ...good, mode: "mind-map" })).toEqual({ ...good, mode: "mind-map" });
     expect(parseOrganized({ ...good, mode: "unknown" })).toEqual(good);
     expect(parseOrganized(null)).toBeUndefined();
     expect(parseOrganized({ fingerprint: "f", plan: 5, undo: {} })).toBeUndefined();

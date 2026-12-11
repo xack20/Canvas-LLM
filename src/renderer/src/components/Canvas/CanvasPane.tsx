@@ -153,7 +153,7 @@ function CanvasPaneInner({ id, splitMode, controlsSide = "right" }: CanvasPanePr
     requestAnimationFrame(() => {
       void organize(measure, mode).then(() => {
         const current = storeApi.getState();
-        if (mode !== "topic-tree" || current.canvasId !== id || current.lock !== "held" || current.organizing || current.organizeError) return;
+        if (mode === "conversation-lanes" || current.canvasId !== id || current.lock !== "held" || current.organizing || current.organizeError) return;
         const chats = Object.values(current.nodes).filter((n) => n.type === "custom");
         const chatIds = new Set(chats.map((n) => n.id));
         const rootIds = new Set(chats.filter((n) => {

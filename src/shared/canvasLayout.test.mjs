@@ -1,6 +1,6 @@
 // .mjs keeps the bun:test import out of `bun run typecheck`.
 import { describe, expect, test } from "bun:test";
-import { layoutCanvas, layoutTopicTree } from "./canvasLayout.ts";
+import { layoutCanvas, layoutMindMap, layoutTopicTree } from "./canvasLayout.ts";
 
 const GAP = { x: 100, y: 80 };
 const WIDTH = 1100;
@@ -189,5 +189,157 @@ describe("layoutTopicTree", () => {
 
     expect(Object.keys(first).sort()).toEqual(["a", "b", "c", "self"]);
     expect(topic(nodes)).toEqual(first);
+  });
+});
+
+describe("layoutMindMap", () => {
+  const DEFAULT = { width: WIDTH, height: 300 };
+
+  // Fails when two cards are closer than the gap on both axes.
+  function expectNoOverlapWithGap(positions, sizeOfId) {
+    const rects = Object.entries(positions).map(([id, p]) => ({ id, ...p, ...sizeOfId(id) }));
+    for (const a of rects) {
+      for (const b of rects) {
+        if (a.id >= b.id) continue;
+        const close =
+          a.x < b.x + b.width + GAP.x && b.x < a.x + a.width + GAP.x &&
+          a.y < b.y + b.height + GAP.y && b.y < a.y + a.height + GAP.y;
+        expect(close ? `${a.id} overlaps ${b.id}` : "").toBe("");
+      }
+    }
+  }
+
+  function mind(nodes, sizes = {}) {
+    const sizeOfId = (id) => sizes[id] ?? DEFAULT;
+    const pos = layoutMindMap(nodes, (n) => sizeOfId(n.id), GAP);
+    expectNoOverlapWithGap(pos, sizeOfId);
+    const c = (id) => ({ x: pos[id].x + sizeOfId(id).width / 2, y: pos[id].y + sizeOfId(id).height / 2 });
+    return { pos, c };
+  }
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  test("a list of 5 sits all around its parent", () => {
+    const nodes = [node("p", [], 1), ...[1, 2, 3, 4, 5].map((i) => node(`i${i}`, ["p"], 1 + i))];
+    const { c } = mind(nodes);
+    const p = c("p");
+    const kids = [1, 2, 3, 4, 5].map((i) => c(`i${i}`));
+    expect(kids.some((k) => k.y < p.y)).toBe(true);
+    expect(kids.some((k) => k.y > p.y)).toBe(true);
+    expect(kids.some((k) => k.x < p.x)).toBe(true);
+    expect(kids.some((k) => k.x > p.x)).toBe(true);
+  });
+
+  test("a list in the middle of a chat fans away from its parent", () => {
+    const items = [1, 2, 3, 4, 5].map((i) => node(`i${i}`, ["q3"], 3 + i));
+    const { c } = mind([node("q1", [], 1), node("q2", ["q1"], 2), node("q3", ["q2"], 3), ...items]);
+    const reach = dist(c("q3"), c("q2"));
+    for (const i of [1, 2, 3, 4, 5]) expect(dist(c(`i${i}`), c("q2"))).toBeGreaterThan(reach);
+  });
+
+  test("a long chain of 60 keeps going outward", () => {
+    const nodes = Array.from({ length: 60 }, (_, i) => node(`n${i}`, i ? [`n${i - 1}`] : [], i + 1));
+    const { c } = mind(nodes);
+    for (let i = 2; i < 60; i += 1) expect(dist(c(`n${i}`), c("n0"))).toBeGreaterThan(dist(c(`n${i - 1}`), c("n0")));
+  });
+
+  test("12 children of mixed size never overlap", () => {
+    const sizes = { p: { width: 700, height: 1500 } };
+    const nodes = [node("p", [], 1)];
+    for (let i = 0; i < 12; i += 1) {
+      nodes.push(node(`k${i}`, ["p"], 2 + i));
+      sizes[`k${i}`] = { width: 450 + ((i * 137) % 650), height: 96 + ((i * 389) % 1900) };
+    }
+    expect(Object.keys(mind(nodes, sizes).pos)).toHaveLength(13);
+  });
+
+  test("random trees with random card sizes never overlap", () => {
+    let seed = 42;
+    const rand = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    for (let run = 0; run < 200; run += 1) {
+      const count = 1 + Math.floor(rand() * 40);
+      const nodes = [];
+      const sizes = {};
+      for (let i = 0; i < count; i += 1) {
+        const parent = i === 0 || rand() < 0.05 ? [] : [`n${Math.floor(rand() * i)}`];
+        nodes.push(node(`n${i}`, parent, i + 1));
+        sizes[`n${i}`] = { width: 450 + Math.floor(rand() * 651), height: 96 + Math.floor(rand() * 1905) };
+      }
+      expect(Object.keys(mind(nodes, sizes).pos)).toHaveLength(count);
+    }
+  });
+
+  test("a bushy 22-node tree that needs many push rounds still comes out as a mind map", () => {
+    // Found in review: it needed about 300 rounds and fell back to the topic tree layout.
+    const parents = [-1, 0, 1, 2, 2, 2, 2, 5, 7, 2, 4, 2, 3, 5, 12, 5, 14, 2, 6, 18, 2, 9];
+    const dims = [[537, 784], [537, 1262], [452, 1952], [880, 840], [524, 1528], [1037, 1563], [861, 1513], [616, 1318],
+      [599, 1918], [467, 773], [777, 903], [560, 1302], [985, 1445], [1096, 147], [628, 349], [1082, 809], [925, 96],
+      [762, 752], [555, 1398], [454, 1762], [1077, 341], [766, 1874]];
+    const nodes = parents.map((p, i) => node(`n${i}`, p < 0 ? [] : [`n${p}`], i + 1));
+    const sizes = Object.fromEntries(dims.map(([width, height], i) => [`n${i}`, { width, height }]));
+    const { c } = mind(nodes, sizes);
+    // A root with one child continues to the right; the topic tree would stack it straight below.
+    expect(c("n1").x).toBeGreaterThan(c("n0").x + 500);
+  });
+
+  test("a hub with 9 branches of pages keeps every child close to its parent", () => {
+    // The user's real canvas shape: a chat of 9, then a hub with 9 branches of 4-6 pages each.
+    const nodes = [];
+    const parentOf = {};
+    const add = (id, parent) => {
+      nodes.push(node(id, parent ? [parent] : [], nodes.length + 1));
+      parentOf[id] = parent;
+    };
+    add("c0");
+    for (let k = 1; k < 9; k += 1) add(`c${k}`, `c${k - 1}`);
+    add("side", "c1");
+    add("hub", "c8");
+    [5, 4, 4, 5, 6, 5, 5, 6, 6].forEach((pages, b) => {
+      add(`b${b}`, "hub");
+      for (let j = 0; j < pages; j += 1) add(`b${b}p${j}`, `b${b}`);
+    });
+    const tall = ["b0p0", "b0p1", "c3", "c5", "c6"];
+    const sizes = Object.fromEntries(nodes.map((n) => [n.id, {
+      width: 1100,
+      height: tall.includes(n.id) ? 1800 : n.id.includes("p") ? 204 : 400,
+    }]));
+    const { c } = mind(nodes, sizes);
+    const edges = nodes.filter((n) => parentOf[n.id]).map((n) => dist(c(n.id), c(parentOf[n.id]))).sort((a, b) => a - b);
+    // Before pulling branches back in: median 5000, longest 11400. A card plus the gap is 1200 wide.
+    expect(edges[edges.length >> 1]).toBeLessThan(2500);
+    expect(edges[edges.length - 1]).toBeLessThan(7000);
+    // Each branch's pages are too many for its slice of the hub, so they stand in one straight column.
+    for (let b = 0; b < 9; b += 1) {
+      const xs = nodes.filter((n) => n.id.startsWith(`b${b}p`)).map((n) => Math.round(c(n.id).x));
+      expect(new Set(xs).size).toBe(1);
+    }
+  });
+
+  test("cycles, missing parents and several roots: every chat placed once, sticky notes not placed", () => {
+    const nodes = [
+      node("a", ["b"], 1),
+      node("b", ["a"], 2),
+      node("c", ["missing"], 3),
+      node("self", ["self"], 4),
+      node("r", [], 5),
+      node("r1", ["r"], 6),
+      sticky,
+    ];
+    expect(Object.keys(mind(nodes).pos).sort()).toEqual(["a", "b", "c", "r", "r1", "self"]);
+  });
+
+  test("the first root keeps its position, and the same input gives the same output", () => {
+    const nodes = [node("p", [], 1, { x: 500, y: 700 }), node("a", ["p"], 2), node("b", ["p"], 3), node("b1", ["b"], 4)];
+    const first = mind(nodes).pos;
+    expect(first.p).toEqual({ x: 500, y: 700 });
+    expect(mind(nodes).pos).toEqual(first);
+  });
+
+  test("a single chat node stays where it is", () => {
+    expect(mind([node("only", [], 1, { x: 30, y: 40 })]).pos).toEqual({ only: { x: 30, y: 40 } });
   });
 });

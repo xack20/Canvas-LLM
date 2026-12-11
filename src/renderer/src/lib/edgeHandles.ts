@@ -34,3 +34,25 @@ export function getEdgeHandles(
   }
   return { sourceHandle: "source-left", targetHandle: "target-right" };
 }
+
+/**
+ * Edges with their handles picked again for where their nodes now are, as a drag does. For moves that
+ * aren't drags (Organize, Undo organize), where a child can end up above or left of its parent.
+ * Returns `edges` itself when nothing changed; an edge whose ends `pointOf` can't find is kept.
+ */
+export function reattachEdges<E extends { source: string; target: string; sourceHandle?: string; targetHandle?: string }>(
+  edges: E[],
+  pointOf: (id: string) => { x: number; y: number } | undefined,
+): E[] {
+  let changed = false;
+  const next = edges.map((e) => {
+    const src = pointOf(e.source);
+    const tgt = pointOf(e.target);
+    if (!src || !tgt) return e;
+    const handles = getEdgeHandles(src, tgt);
+    if (e.sourceHandle === handles.sourceHandle && e.targetHandle === handles.targetHandle) return e;
+    changed = true;
+    return { ...e, ...handles };
+  });
+  return changed ? next : edges;
+}
