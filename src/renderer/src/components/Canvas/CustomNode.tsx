@@ -171,6 +171,9 @@ function CustomNodeImpl(props: NodeProps) {
   const isMergeNode = nodeData.chat.parentIds.length > 1;
   const mergedConversationCount = nodeData.chat.parentIds.length;
   const nodeWidth = nodeData.width ?? NODE_WIDTH;
+  // Sent and planned nodes are exact squares; a long answer scrolls inside. A fresh draft keeps its
+  // natural height so the prompt box isn't lost in a big empty card.
+  const square = hasSubmitted || Boolean(planned);
 
   return (
     <motion.div
@@ -203,6 +206,7 @@ function CustomNodeImpl(props: NodeProps) {
       <div
         className={clsx(
           "relative border rounded-[10px] transition-colors duration-300 px-5 pb-4 pt-12 shadow-sm bg-card",
+          square && "flex flex-col",
           nodeData.chat.addedContext && "rounded-t-none border-t-0",
           isTemporary && "border-dashed border-amber-500/60",
           isMergeSource
@@ -221,14 +225,12 @@ function CustomNodeImpl(props: NodeProps) {
             ? "border-amber-500/60"
             : "border-border",
         )}
-        style={
-          isTemporary
-            ? {
-                boxShadow:
-                  "0 0 22px 0 color-mix(in oklab, rgb(245 158 11) 35%, transparent), 0 1px 2px 0 rgb(0 0 0 / 0.05)",
-              }
-            : undefined
-        }
+        style={{
+          height: square ? nodeWidth : undefined,
+          boxShadow: isTemporary
+            ? "0 0 22px 0 color-mix(in oklab, rgb(245 158 11) 35%, transparent), 0 1px 2px 0 rgb(0 0 0 / 0.05)"
+            : undefined,
+        }}
         onDragOver={fileDrop.onDragOver}
         onDragLeave={fileDrop.onDragLeave}
         onDrop={fileDrop.onDrop}
@@ -321,7 +323,14 @@ function CustomNodeImpl(props: NodeProps) {
           )}
         </button>
 
-        <div className="select-text nodrag -ml-[5px] pl-[5px]">
+        {/* The wheel scrolls a selected node's text; otherwise it pans the canvas as before. */}
+        <div
+          className={clsx(
+            "select-text nodrag -ml-[5px] pl-[5px]",
+            square && "min-h-0 flex-1 overflow-y-auto",
+            square && selected && "nowheel",
+          )}
+        >
           {planned && (
             <p className="mb-2 text-[13px] leading-snug text-muted-foreground">{planned.question}</p>
           )}
