@@ -4,7 +4,7 @@ import type { NodeId } from "@shared/types";
 import { useCanvasStore, useCanvasStoreApi } from "@/hooks/useCanvasStore";
 import { useTreeStore, writePage } from "@/hooks/useTreeStore";
 import { goDeeper, writeAll } from "@/lib/buildTree";
-import { plannedDescendants } from "@/lib/treeNodes";
+import { pagesToWrite } from "@/lib/treeNodes";
 
 type Props = {
   nodeId: NodeId;
@@ -31,7 +31,7 @@ export function TreeFooter({ nodeId, onRetry }: Props) {
     const reply = n?.data.chat.messages.find((m) => m.role === "assistant");
     return n?.data.treePage === true && !n.data.planned && reply?.status === "complete";
   });
-  const unwritten = useCanvasStore(useShallow((s) => plannedDescendants(s.nodes, nodeId))).length;
+  const unwritten = useCanvasStore(useShallow((s) => pagesToWrite(s.nodes, nodeId))).length;
   const writeOne = useCallback(() => void writePage(nodeId), [nodeId]);
 
   if (!error && !planned && !canGoDeeper && unwritten === 0 && !writing) return null;

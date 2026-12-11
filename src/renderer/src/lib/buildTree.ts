@@ -5,7 +5,7 @@ import { makeBlankNode, type CanvasStoreApi } from "@/hooks/useCanvasStore";
 import { useTreeStore, writePage } from "@/hooks/useTreeStore";
 import { FALLBACK_NODE_HEIGHT, HORIZONTAL_PADDING, NODE_WIDTH } from "./canvasConstants";
 import { layoutTree } from "./treeLayout";
-import { pageSettled, plannedDescendants } from "./treeNodes";
+import { pageFailed, pageSettled, pagesToWrite } from "./treeNodes";
 
 /** Pause between nodes appearing, so the tree visibly grows. */
 const GROW_STEP_MS = 60;
@@ -65,14 +65,14 @@ export function growTree(api: CanvasStoreApi, rootId: NodeId, outline: TreeOutli
 }
 
 /**
- * Sends the question of every unwritten page below `rootId`, a few at a time, through each page's
- * own `submit` (see `writePage`).
+ * Sends the question of every unwritten or failed page below `rootId`, a few at a time, through each
+ * page's own writer (see `writePage`).
  * Turning `writingAll` off in the tree store stops the queue; pages already running finish.
  */
 export function writeAll(api: CanvasStoreApi, rootId: NodeId): void {
   const tree = useTreeStore.getState();
   if (tree.writingAll[rootId]) return;
-  const queue = plannedDescendants(api.getState().nodes, rootId);
+  const queue = pagesToWrite(api.getState().nodes, rootId);
   if (queue.length === 0) return;
   tree.setWritingAll(rootId, true);
 
@@ -87,7 +87,7 @@ export function writeAll(api: CanvasStoreApi, rootId: NodeId): void {
     for (const id of [...running]) if (pageSettled(s.nodes[id])) running.delete(id);
     while (running.size < WRITE_PARALLEL && queue.length > 0) {
       const id = queue.shift() as NodeId;
-      if (!s.nodes[id]?.data.planned) continue; // written or deleted since the queue was made
+      if (!s.nodes[id]?.data.planned && !pageFailed(s.nodes[id])) continue; // written or deleted since the queue was made
       if (writePage(id)) running.add(id);
     }
     if (queue.length === 0 && running.size === 0) finish();
