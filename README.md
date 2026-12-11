@@ -54,7 +54,7 @@ Long conversations no longer run blind. Sizes show on Claude, Codex and Kimi nod
 
 - **Richer node toolbar.** Nodes and the side-panel composer show model, effort, context, folder, branch, FAST and PLAN badges. Long folder and branch names shrink to fit, and "on" states are clearly coloured. In the side panel, the badges change the node shown there, and your reply inherits them.
 - **Side panel on demand.** The node side panel no longer opens on every click. To open it, hover over or select a node you've sent a prompt from, then click the side-panel icon under it (tooltip "Open in side panel"). Deselecting closes the panel.
-- **Full-width nodes.** New nodes, and existing nodes you never resized, are 1100 px wide. Drag a node's right edge to narrow it, down to 450 px.
+- **Full-width nodes.** New nodes, and existing nodes you never resized, are 1100 px wide. When an answer finishes and is too long for that, the node grows wider (up to 3000 px) until it is about as tall as it is wide and no code block or table scrolls sideways; short answers keep 1100 px and their own height. Drag a node's right edge to narrow it, down to 450 px.
 - **Chats fit the window.** Opening a chat zooms so all nodes fit across the window, never above 100%. Short chats are centred; tall ones start at the top. Focusing a node caps the zoom so the node's full width fits the visible canvas.
 - **Sidebar closes on pick.** Picking a chat or thread in the sidebar closes the sidebar.
 - **Input-method fix.** Enter no longer submits while an input method (Chinese, Japanese, Korean, Bengali, …) is still composing. Ported from upstream PR #3.
