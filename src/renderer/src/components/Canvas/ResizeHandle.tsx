@@ -34,7 +34,8 @@ export function ResizeHandle({ nodeId, width, isVisible }: ResizeHandleProps) {
       if (!start) return;
       const deltaScreen = e.clientX - start.x;
       const deltaFlow = deltaScreen / (start.zoom || 1);
-      const next = Math.max(NODE_MIN_WIDTH, Math.min(NODE_MAX_WIDTH, start.w + deltaFlow));
+      // A node widened to fit its answer can be wider than NODE_MAX_WIDTH; don't snap it narrower.
+      const next = Math.max(NODE_MIN_WIDTH, Math.min(Math.max(NODE_MAX_WIDTH, start.w), start.w + deltaFlow));
       patchNode(nodeId, { width: next });
     };
     const onUp = () => {
